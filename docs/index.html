@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C9 Tactical Scout — Fearless Draft Workbench</title>
+<style>
+:root{--bg:#0f1420;--panel:#171e2e;--line:#27314a;--fg:#e6ebf5;--mut:#8b97b3;--blue:#4c8dff;--red:#ff5c6c;--ok:#3ecf8e;--warn:#f5b84b}
+*{box-sizing:border-box}
+html,body{margin:0;max-width:100%;overflow-x:hidden}
+body{background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,Segoe UI,sans-serif;padding:16px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:0 0 8px}
+p.sub{color:var(--mut);margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+select,button{background:#1e2740;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--blue)}button.on{border-color:var(--ok);color:var(--ok)}
+.champs{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:6px}
+.champs button{padding:6px 4px;text-align:left;font-size:12px}
+.champs small{display:block;color:var(--mut);font-size:10px}
+.champs button.locked{opacity:.35;text-decoration:line-through}
+.champs button.banned{opacity:.5;border-color:var(--warn)}
+.champs button.picked-blue{border-color:var(--blue)}.champs button.picked-red{border-color:var(--red)}
+.row{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed var(--line);padding:3px 0}
+.blue{color:var(--blue)}.red{color:var(--red)}
+.msg{min-height:20px;margin:6px 0;color:var(--ok)}.msg.err{color:var(--red)}
+.tempo{display:grid;grid-template-columns:48px 1fr 28px;gap:6px;align-items:center;margin:4px 0}
+.tempo .b{height:12px;border-radius:6px;background:var(--blue)}.tempo .b.red{background:var(--red)}
+ul{margin:4px 0;padding-left:18px}code,pre{font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word}
+</style>
+</head>
+<body>
+<h1>C9 Tactical Scout</h1>
+<p class="sub">Deterministic Fearless Draft &amp; Macro Scouting workbench. Synthetic champion fixtures only — no third-party assets.</p>
+<div class="bar">
+  <label>Format <select id="fmt"><option>BO3</option><option>BO5</option></select></label>
+  <button id="reset">New series</button>
+  <span>Team <select id="team"><option>blue</option><option>red</option></select></span>
+  <span>Mode <select id="mode"><option>pick</option><option>ban</option></select></span>
+  <span>Role <select id="role"></select></span>
+  <button id="auto">Auto-fill game (engine picks)</button>
+  <button id="winb">Blue wins game</button><button id="winr">Red wins game</button>
+</div>
+<div id="msg" class="msg" role="status"></div>
+<div class="grid">
+  <section class="panel"><h2>Champion board</h2><div id="champs" class="champs"></div></section>
+  <section class="panel"><h2>Series <span id="score"></span></h2><div id="board"></div></section>
+  <section class="panel"><h2>Locked (Fearless)</h2><div id="locked"></div><h2 style="margin-top:12px">Macro tempo</h2><div id="tempo"></div><div id="warn"></div></section>
+  <section class="panel"><h2>Recommendation trace</h2><div id="rec"></div></section>
+</div>
+<script type="module">
+import * as E from "./engine.js";
+let series = E.newSeries("BO3");
+const $ = (id) => document.getElementById(id);
+const say = (t, bad) => { $("msg").textContent = t; $("msg").className = "msg" + (bad ? " err" : ""); };
+for (const r of E.ROLES) $("role").add(new Option(r));
+const apply = (r, okMsg) => { if (r.ok) { series = r.value; say(okMsg); } else say("Rejected: " + r.error, true); render(); };
+
+function render() {
+  const gi = series.games.length - 1, g = series.games[gi];
+  const locked = E.lockedSet(series, gi);
+  const sc = E.score(series);
+  $("score").textContent = `— Game ${gi + 1} · Blue ${sc.blue} : ${sc.red} Red${E.seriesOver(series) ? " · series over" : ""}`;
+  $("champs").innerHTML = "";
+  for (const c of E.CHAMPIONS) {
+    const b = document.createElement("button");
+    const p = g.picks.find((x) => x.champ === c.id);
+    const banned = g.bans.blue.includes(c.id) || g.bans.red.includes(c.id);
+    b.className = locked.has(c.id) ? "locked" : banned ? "banned" : p ? "picked-" + p.team : "";
+    b.innerHTML = `${c.name}<small>${c.roles.join("/")} · ${c.spike}</small>`;
+    b.title = locked.has(c.id) ? "Fearless-locked" : `${c.style}`;
+    b.onclick = () => {
+      const team = $("team").value;
+      apply($("mode").value === "ban" ? E.ban(series, team, c.id) : E.pick(series, team, c.id, $("role").value),
+        `${$("mode").value} ${c.name} (${team})`);
+    };
+    $("champs").append(b);
+  }
+  $("board").innerHTML = series.games.map((gm, i) =>
+    `<div><strong>Game ${i + 1}</strong>${gm.winner ? ` — <span class="${gm.winner}">${gm.winner} wins</span>` : ""}` +
+    E.TEAMS.map((t) => `<div class="row"><span class="${t}">${t}</span><span>${gm.picks.filter((p) => p.team === t).map((p) => `${p.role}:${p.champ}`).join(" ") || "—"}</span></div>` +
+      `<div class="row"><span>bans</span><span>${gm.bans[t].join(" ") || "—"}</span></div>`).join("") + "</div>").join("");
+  const rep = E.macroScout(series);
+  $("locked").innerHTML = rep.locked.length ? rep.locked.map((x) => `<code>${x}</code>`).join(" ") : "<em>none yet</em>";
+  const max = Math.max(1, ...rep.tempo.map((t) => t.tempo));
+  $("tempo").innerHTML = rep.tempo.map((t) => `<div class="tempo"><span class="${t.team}">${t.team}</span><div class="b ${t.team === "red" ? "red" : ""}" style="width:${Math.max(2, (t.tempo / max) * 100)}%"></div><span>${t.tempo}</span></div><small>early ${t.early} · mid ${t.mid} · late ${t.late}</small>`).join("");
+  $("warn").innerHTML = rep.warnings.map((w) => `<div style="color:var(--warn)">${w}</div>`).join("");
+  const team = $("team").value, role = $("role").value;
+  const r = $("mode").value === "ban" ? E.banRecommend(series, team) : E.draftRecommend(series, team, role);
+  $("rec").innerHTML = r.ok
+    ? r.value.map((x) => `<div><strong>${x.champ}</strong> (score ${x.score})<ul>${x.trace.map((t) => `<li>${t}</li>`).join("") || "<li>no modifiers</li>"}</ul></div>`).join("")
+    : `<em>${r.error}</em>`;
+}
+
+$("fmt").onchange = $("reset").onclick = () => { series = E.newSeries($("fmt").value); say("New " + series.format + " series"); render(); };
+for (const id of ["team", "mode", "role"]) $(id).onchange = render;
+$("winb").onclick = () => apply(E.finishGame(series, "blue"), "Blue wins the game");
+$("winr").onclick = () => apply(E.finishGame(series, "red"), "Red wins the game");
+$("auto").onclick = () => {
+  for (const role of E.ROLES) for (const team of E.TEAMS) {
+    if (series.games.at(-1).picks.some((p) => p.team === team && p.role === role)) continue;
+    const rec = E.draftRecommend(series, team, role, 1);
+    if (!rec.ok || !rec.value.length) { say("No legal champion left for " + team + " " + role, true); render(); return; }
+    series = E.pick(series, team, rec.value[0].champ, role).value;
+  }
+  say("Game auto-filled by deterministic recommendations"); render();
+};
+render();
+</script>
+</body>
+</html>
