@@ -1,5 +1,9 @@
 # C9 Tactical Scout
 
+[![CI](https://github.com/xgbtxy/c9-tactical-scout/actions/workflows/ci.yml/badge.svg)](https://github.com/xgbtxy/c9-tactical-scout/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0f766e.svg)](./LICENSE)
+[![Node](https://img.shields.io/badge/node-%3E%3D22-0f766e.svg)](./package.json)
+
 Deterministic **Fearless Draft & Macro Scouting** toolkit for esports-style series (BO3/BO5): an engine, a dependency-free MCP tool server, and an interactive browser workbench.
 
 **Live workbench:** https://xgbtxy.github.io/c9-tactical-scout/
@@ -28,5 +32,10 @@ MCP client config:
 
 ## Optional integrations (not shipped)
 Real pro-match data (e.g. a GRID-style API) or JetBrains IDE tooling could feed `Series` objects into the engine; this repo ships only synthetic fixtures and makes no live data claims.
+
+## Support
+
+If this toolkit is useful, please consider starring the repo on GitHub.  
+More tools & notes: [xgbtxy.github.io](https://xgbtxy.github.io/) · MIT open-source (always free) — [Sponsor / Tip](https://xgbtxy.github.io/tip.html).
 
 MIT licensed.
